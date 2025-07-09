@@ -119,7 +119,33 @@ const PropertyModal = ({
         },
       });
     }
-  }, [mapLoaded, selectedProperty.address]);
+  }, [mapLoaded, selectedProperty.address, selectedProperty.images]);
+
+  const handleShare = async () => {
+    try {
+      // Prepare share data
+      const shareData = {
+        title: document.title,
+        text: "Check out this property on UniNest",
+        url: window.location.href,
+      };
+
+      // Check if Web Share API is supported
+      if (navigator.share) {
+        // Use browser's native share dialog
+        await navigator.share(shareData);
+      } else {
+        // Fallback: Copy to clipboard
+        await navigator.clipboard.writeText(shareData.url);
+
+        // Show feedback (you can replace this with a toast notification)
+        alert("Link copied to clipboard!");
+      }
+    } catch (err) {
+      // Handle errors (including if user cancels share)
+      console.log("Share failed:", err);
+    }
+  };
 
   if (!isModalOpen) return null;
 
@@ -154,6 +180,7 @@ const PropertyModal = ({
             </div>
             <div className="flex items-center gap-2">
               <button
+                onClick={handleShare}
                 className="p-2 hover:bg-gray-100 rounded-full"
                 aria-label="Share property"
               >
@@ -191,7 +218,7 @@ const PropertyModal = ({
           <div className="flex flex-wrap items-center justify-between mb-6 gap-2">
             <div className="flex items-center gap-2 text-gray-600">
               <MapPin className="w-4 h-4" />
-              <span>{selectedProperty.address || "Address not available"}</span>
+              <span>{selectedProperty.location.address || "Address not available"}</span>
             </div>
             <span className="text-sm text-gray-500 flex items-center gap-1">
               Property ID: {selectedProperty._id || "32912"}
@@ -211,8 +238,8 @@ const PropertyModal = ({
 
           <div className="flex flex-col lg:flex-row gap-8">
             {/* Left Column - Images and Content */}
-            <div className="flex-1">
-              <div className="relative h-80 sm:h-96 rounded-lg overflow-hidden mb-4">
+            <div className="flex-1 w-60">
+              <div className="relative aspect-[4/3] sm:aspect-[16/9] rounded-lg overflow-hidden mb-4">
                 {selectedProperty.images?.[currentImage] ? (
                   <Image
                     src={selectedProperty.images[currentImage]}
@@ -220,26 +247,30 @@ const PropertyModal = ({
                     fill
                     className="object-cover"
                     priority
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 800px"
+                    sizes="(max-width: 768px) 100vw, (max-width: 1224px) 90vw, 800px"
                   />
                 ) : (
                   <div className="w-full h-full bg-gray-200 flex items-center justify-center">
-                    <span>No image available</span>
+                    <span className="text-sm text-gray-500">
+                      No image available
+                    </span>
                   </div>
                 )}
+
+                {/* Navigation Arrows */}
                 {selectedProperty.images &&
                   selectedProperty.images.length > 1 && (
                     <>
                       <button
                         onClick={handlePrevImage}
-                        className="absolute top-1/2 left-3 transform -translate-y-1/2 bg-white/80 rounded-full p-2 hover:bg-white"
+                        className="absolute top-1/2 left-3 -translate-y-1/2 bg-white/80 rounded-full p-2 hover:bg-white transition"
                         aria-label="Previous image"
                       >
                         <ChevronDown className="w-5 h-5 rotate-90" />
                       </button>
                       <button
                         onClick={handleNextImage}
-                        className="absolute top-1/2 right-3 transform -translate-y-1/2 bg-white/80 rounded-full p-2 hover:bg-white"
+                        className="absolute top-1/2 right-3 -translate-y-1/2 bg-white/80 rounded-full p-2 hover:bg-white transition"
                         aria-label="Next image"
                       >
                         <ChevronUp className="w-5 h-5 rotate-90" />
@@ -252,16 +283,20 @@ const PropertyModal = ({
               {selectedProperty.images &&
                 selectedProperty.images.length > 1 && (
                   <div className="flex justify-center gap-2 mb-6">
-                    {selectedProperty.images.map((_, index) => (
-                      <button
-                        key={index}
-                        onClick={() => setCurrentImage(index)}
-                        className={`w-2 h-2 rounded-full transition-colors ${
-                          index === currentImage ? "bg-blue-500" : "bg-gray-300"
-                        }`}
-                        aria-label={`Go to image ${index + 1}`}
-                      />
-                    ))}
+                    {selectedProperty.images
+                      .slice(0, 5) // Only take first 5 images
+                      .map((_, index) => (
+                        <button
+                          key={index}
+                          onClick={() => setCurrentImage(index)}
+                          className={`w-2 h-2 rounded-full transition-colors ${
+                            index === currentImage
+                              ? "bg-blue-500"
+                              : "bg-gray-300"
+                          }`}
+                          aria-label={`Go to image ${index + 1}`}
+                        />
+                      ))}
                   </div>
                 )}
 
@@ -297,7 +332,7 @@ const PropertyModal = ({
                         <span className="font-medium">Address</span>
                       </div>
                       <p className="text-gray-600">
-                        {selectedProperty.address || "Address not available"}
+                        {selectedProperty.location.address || "Address not available"}
                       </p>
                     </div>
                     <div
@@ -453,7 +488,7 @@ const PropertyModal = ({
 
                 <button
                   type="submit"
-                  className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors"
+                  className="w-full bg-gradient text-white py-3 rounded-lg font-semibold cursor-pointer"
                 >
                   Find My Home
                 </button>

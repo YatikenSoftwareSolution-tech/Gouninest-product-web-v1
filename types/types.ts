@@ -3,7 +3,7 @@ export interface LoginCred extends Record<string, unknown> {
   password: string;
 }
 
-export interface LoginRes {
+export interface LoginRes{
   message: string;
   token: string;
   user: User;

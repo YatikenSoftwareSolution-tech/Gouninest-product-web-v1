@@ -1,22 +1,26 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Loader2 } from "lucide-react";
+import {
+  MapPin,
+  Loader2Icon,
+  GraduationCap,
+  X,
+  SearchIcon,
+} from "lucide-react";
 import { useGlobal } from "@/context/GlobalContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-
-// interface Location {
-//   lat: string;
-//   lon: string;
-// }
+import { countryData } from "../constants/home";
 
 interface SuggestionItem {
   name: string;
   city?: string;
   country?: string;
   propertyCount?: number;
+  type?: "city" | "country" | "university";
+  acronym?: string;
+  region?: string;
 }
 
 const Hero = () => {
@@ -31,8 +35,6 @@ const Hero = () => {
     setLocation,
     fetchUserProfile,
     getSearchSuggestions,
-    // countryProperty,
-    // locations,
   } = useGlobal();
 
   const router = useRouter();
@@ -42,30 +44,90 @@ const Hero = () => {
   const [hasSearched, setHasSearched] = useState(false);
   const suggestionBoxRef = useRef<HTMLDivElement>(null);
 
+  const clearSearch = () => {
+    setSearchQuery("");
+    setLocation({ lat: "", lon: "" });
+    setShowSuggestions(false);
+    setSuggestions([]);
+  };
+
   useEffect(() => {
+    clearSearch();
     fetchUserProfile();
     fetchLocationCountInCountries();
     fetchPropertiesCountInLocations();
     fetchTopProperties();
-  }, [
-    fetchUserProfile,
-    fetchLocationCountInCountries,
-    fetchPropertiesCountInLocations,
-    fetchTopProperties,
-  ]);
+  }, []);
+
+  const getLocalSuggestions = (query: string): SuggestionItem[] => {
+    const normalizedQuery = query.toLowerCase().trim();
+    const suggestions: SuggestionItem[] = [];
+
+    countryData.forEach((country) => {
+      if (country.label.toLowerCase().includes(normalizedQuery)) {
+        suggestions.push({
+          name: country.label,
+          country: country.label,
+          type: "country",
+        });
+      }
+
+      country.locations.forEach((location) => {
+        if (location.name.toLowerCase().includes(normalizedQuery)) {
+          suggestions.push({
+            name: location.name,
+            city: location.name,
+            country: country.label,
+            type: "city",
+          });
+        }
+      });
+    });
+
+    const uniqueSuggestions = suggestions.filter(
+      (item, index, self) =>
+        index === self.findIndex((t) => t.name === item.name)
+    );
+
+    return uniqueSuggestions.slice(0, 8);
+  };
 
   const handleSearch = async () => {
     if (searchQuery !== "") {
-      await fetchProperties(
-        `/properties/searchproperties?keyword=${searchQuery}`
+      const selectedSuggestion = suggestions.find(
+        (suggestion) => suggestion.name === searchQuery
       );
+
+      const params = new URLSearchParams();
+      if (selectedSuggestion) {
+        if (selectedSuggestion.country)
+          params.append("country", selectedSuggestion.country);
+        if (selectedSuggestion.city)
+          params.append("city", selectedSuggestion.city);
+      } else {
+        params.append("city", searchQuery);
+      }
+
+      router.push(`/properties?${params.toString()}`);
     } else {
       await fetchProperties(
         `/properties/searchproperties?latitude=${location.lat}&longitude=${location.lon}`
       );
+      router.push("/properties");
     }
-    router.push("/properties");
+
     setShowSuggestions(false);
+  };
+
+  const handleSuggestionClick = (item: SuggestionItem) => {
+    setSearchQuery(item.name);
+    setShowSuggestions(false);
+
+    const params = new URLSearchParams();
+    if (item.country) params.append("country", item.country);
+    if (item.city) params.append("city", item.city);
+
+    router.push(`/properties?${params.toString()}`);
   };
 
   const getLocation = async () => {
@@ -103,11 +165,30 @@ const Hero = () => {
     setHasSearched(true);
 
     try {
-      const filtered = await getSearchSuggestions(value);
-      setSuggestions(filtered);
+      const localSuggestions = getLocalSuggestions(value);
+      let apiSuggestions: SuggestionItem[] = [];
+      try {
+        apiSuggestions = await getSearchSuggestions(value);
+      } catch (error) {
+        console.error("Error getting API suggestions:", error);
+      }
+
+      const combinedSuggestions = [
+        ...localSuggestions,
+        ...apiSuggestions.filter(
+          (apiSuggestion) =>
+            !localSuggestions.some(
+              (localSuggestion) =>
+                localSuggestion.name.toLowerCase() ===
+                apiSuggestion.name.toLowerCase()
+            )
+        ),
+      ].slice(0, 10);
+
+      setSuggestions(combinedSuggestions);
     } catch (error) {
       console.error("Error getting suggestions:", error);
-      setSuggestions([]);
+      setSuggestions(getLocalSuggestions(value));
     } finally {
       setIsSearching(false);
     }
@@ -119,19 +200,18 @@ const Hero = () => {
         suggestionBoxRef.current &&
         !suggestionBoxRef.current.contains(event.target as Node)
       ) {
-        setShowSuggestions(false);
+        clearSearch();
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  });
 
   return (
     <section
       id="home"
       className="relative min-h-screen flex items-center justify-center overflow-hidden"
     >
-      {/* Video Background */}
       <div className="absolute inset-0 z-0">
         <video
           src="https://storage.googleapis.com/gouninest/Uninest2.mp4"
@@ -144,39 +224,37 @@ const Hero = () => {
         <div className="absolute inset-0 bg-black/30"></div>
       </div>
 
-      {/* Animated Background Elements */}
       <div className="absolute inset-0 z-10">
-        <div className="absolute top-20 left-10 w-20 h-20 bg-[var(--color-electric-400)]/10 rounded-full animate-float"></div>
+        <div className="absolute top-20 left-10 w-20 h-20 bg-[var(--color-electric-400)]/10 rounded-full animate-float" />
         <div
           className="absolute top-40 right-20 w-16 h-16 bg-amber-400/10 rounded-full animate-float"
           style={{ animationDelay: "1s" }}
-        ></div>
+        />
         <div
           className="absolute bottom-40 left-20 w-24 h-24 bg-[var(--color-coral-400)]/10 rounded-full animate-float"
           style={{ animationDelay: "2s" }}
-        ></div>
+        />
         <div
           className="absolute bottom-20 right-10 w-12 h-12 bg-[var(--color-electric-300)]/10 rounded-full animate-float"
           style={{ animationDelay: "0.5s" }}
-        ></div>
+        />
       </div>
 
-      {/* Content */}
-      <div className="mt-20 md:mt-0 relative z-20 text-center px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
+      {/* Hero Content */}
+      <div className="mt-20 md:mt-40 relative z-30 text-center px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto mb-8 min-h-[600px]">
         <h1 className="text-5xl md:text-6xl font-bold text-white mb-6 animate-fade-in drop-shadow-lg">
           <span className="block text-gradient bg-gradient-to-r from-[var(--color-electric-200)] via-amber-200 to-[var(--color-coral-200)] bg-clip-text text-transparent drop-shadow-lg">
             Find Your Perfect Student Home
           </span>
         </h1>
 
-        <p className="text-white max-w-3xl mx-auto animate-fade-in drop-shadow-md ">
+        <p className="text-white max-w-3xl mx-auto animate-fade-in drop-shadow-md">
           Live near campus, pay less.
         </p>
         <p className="text-white mb-12 max-w-3xl mx-auto animate-fade-in drop-shadow-md">
           We cut costs, not comfort — your budget-friendly upgrade.
         </p>
 
-        {/* Search Form */}
         <div
           className="flex flex-col sm:flex-row items-center md:gap-4 backdrop-blur-xl bg-white/20 border border-white/30 rounded-2xl p-6 md:p-8 max-w-4xl mx-auto animate-scale-in shadow-2xl"
           style={{ animationDelay: "0.4s" }}
@@ -188,80 +266,88 @@ const Hero = () => {
             />
             <Input
               type="text"
-              placeholder={
-                searchQuery === "" && location.lat === "" && location.lon === ""
-                  ? "Search by location or university"
-                  : undefined
-              }
-              value={
-                searchQuery !== ""
-                  ? searchQuery
-                  : location.lat !== "" && location.lon !== ""
-                  ? `${location.lat}, ${location.lon}`
-                  : ""
-              }
+              placeholder="Search by city, location or university"
+              value={searchQuery}
               onChange={handleInputChange}
               className="pl-14 pr-4 h-12 text-lg bg-white/70 glass-effect border-white/40 text-dark placeholder-dark focus:border-[var(--color-electric-400)] focus:bg-white/80 rounded-xl shadow-md"
+              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
             />
+            {searchQuery ? (
+              <X
+                onClick={clearSearch}
+                className="absolute z-10 right-4 top-1/2 transform -translate-y-1/2 text-blue-700 w-6 h-6 cursor-pointer"
+              />
+            ) : (
+              <SearchIcon
+                onClick={handleSearch}
+                className="absolute z-10 right-4 top-1/2 transform -translate-y-1/2 text-blue-700 w-6 h-6 cursor-pointer"
+              />
+            )}
+
             {showSuggestions && (
               <div
                 ref={suggestionBoxRef}
-                className="absolute top-full mt-2 left-0 right-0 z-50 bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto transition-all duration-200"
+                className={`absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-lg shadow-xl z-50 transition-all duration-300 ${
+                  showSuggestions
+                    ? "opacity-100 visible pointer-events-auto"
+                    : "opacity-0 invisible pointer-events-none"
+                }`}
               >
-                {isSearching ? (
-                  <div className="flex items-center justify-center p-4">
-                    <Loader2 className="h-5 w-5 animate-spin text-gray-500" />
-                    <span className="ml-2 text-gray-500">
-                      Finding matches...
-                    </span>
-                  </div>
-                ) : suggestions.length > 0 ? (
-                  suggestions.map((item, index) => (
-                    <div
-                      key={index}
-                      className="px-4 py-2 hover:bg-gray-100 cursor-pointer flex items-center justify-between transition-colors duration-150"
-                      onClick={() => {
-                        setSearchQuery(item.name);
-                        setShowSuggestions(false);
-                      }}
-                    >
-                      <div className="flex flex-col">
-                        <span className="font-medium text-black text-sm">
-                          {item.name}
-                        </span>
-                        {(item.city || item.country) && (
-                          <span className="text-xs text-gray-500">
-                            {item.city || item.country}
-                          </span>
-                        )}
-                      </div>
-                      {item.propertyCount && (
-                        <span className="text-xs text-gray-400">
-                          {item.propertyCount} properties
-                        </span>
-                      )}
+                <div className="sticky top-0 z-20 px-4 py-2 border-b border-gray-200">
+                  <span className="text-sm font-semibold text-gray-800">
+                    Suggestions
+                  </span>
+                </div>
+
+                <div className="max-h-60 overflow-y-auto">
+                  {isSearching ? (
+                    <div className="flex items-center p-4 text-gray-500">
+                      <Loader2Icon className="w-4 h-4 animate-spin" />
+                      <span className="ml-2 text-sm">Searching...</span>
                     </div>
-                  ))
-                ) : hasSearched ? (
-                  <div className="px-4 py-2 text-gray-500 text-sm">
-                    No results found
-                  </div>
-                ) : null}
+                  ) : suggestions.length > 0 ? (
+                    suggestions.map((item, index) => (
+                      <div
+                        key={index}
+                        className="flex justify-between items-start px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors"
+                        onClick={() => handleSuggestionClick(item)}
+                      >
+                        <div className="flex items-start gap-3">
+                          <GraduationCap className="w-5 h-5 mt-0.5 text-gray-600 shrink-0" />
+                          <div className="flex flex-col text-left">
+                            <div className="text-sm font-semibold text-gray-800 leading-tight">
+                              {item?.acronym && `(${item.acronym})`} {item.name}
+                            </div>
+                            <div className="text-xs text-gray-500 mt-0.5">
+                              {[item.city, item?.region, item.country]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-xs text-gray-400 whitespace-nowrap ml-2">
+                          {item.propertyCount} properties
+                        </div>
+                      </div>
+                    ))
+                  ) : hasSearched ? (
+                    <div className="px-4 py-3 text-sm text-gray-500">
+                      No results found
+                    </div>
+                  ) : null}
+                </div>
               </div>
             )}
           </div>
-          <Button
-            onClick={handleSearch}
-            className="w-full sm:w-auto h-12 px-8 mt-2 sm:mt-0 bg-gradient-to-r from-[var(--color-electric-500)] to-amber-500 hover:from-electric-600 hover:to-amber-600 text-white text-lg font-semibold rounded-xl transition-all duration-300 hover:shadow-lg hover:shadow-electric-500/30 animate-pulse-glow flex items-center justify-center"
-          >
-            <Search className="w-6 h-6 mr-2" />
-            Search
-          </Button>
         </div>
 
-        {/* Stats */}
+        {/* Stats Section - Always present but visually hidden when suggestions are open */}
         <div
-          className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-4 md:mt-16 animate-fade-in"
+          className={`z-0 grid grid-cols-2 md:grid-cols-4 gap-6 mt-4 md:mt-16 transition-all duration-300 ${
+            showSuggestions
+              ? "opacity-0 h-0 overflow-hidden"
+              : "opacity-100 h-auto"
+          }`}
           style={{ animationDelay: "0.6s" }}
         >
           <div className="text-center">
